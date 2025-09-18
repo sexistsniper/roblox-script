@@ -1,0 +1,121 @@
+-- GenericSpawner.lua
+local GenericSpawner = {}
+local PetTable = require(game.ServerStorage.PetTable)
+local Getxpfromnamepet = require(game.ServerScriptService.modules.Getxpfromnamepet)
+local Getxpfromnamerocket = require(game.ServerScriptService.modules.Getxpfromnamerocket)
+local Getcomb = require(game.ServerScriptService.modules.Getcombinefromname)
+local healthadd = require(game.ServerScriptService.modules.HealthBarAdder)
+
+-- Helper: find an item in a table by its index key
+local function GetItemByIndex(itemTable, index, indexKey)
+	for _, itemInfo in ipairs(itemTable) do
+		if itemInfo[indexKey] == index then
+			return itemInfo
+		end
+	end
+	return nil
+end
+
+-- Main spawn function
+function GenericSpawner.Spawn(player, plot, index, itemTable, folderName, tagName, indexKey, offset)
+	print("Spawning", tagName, "for:", player.Name)
+
+	local itemInfo = GetItemByIndex(itemTable, index, indexKey)
+	if not itemInfo then
+		warn("No item found in", tagName, "with", indexKey, "=", index)
+		return
+	end
+
+	local modelFolder = game.ReplicatedStorage:FindFirstChild(folderName)
+	if not modelFolder then
+		warn("Missing folder in ReplicatedStorage:", folderName)
+		return
+	end
+
+	local model = modelFolder:FindFirstChild(itemInfo.partname)
+	if not model then
+		warn(tagName .. " model not found:", itemInfo.partname)
+		return
+	end
+
+	-- Clone model
+	local clone = model:Clone()
+
+	-- Ensure PrimaryPart BEFORE parenting (important for replication)
+	-- Ensure PrimaryPart BEFORE parenting
+	if not clone.PrimaryPart then
+		-- First try "InvPrimaryPart", then "Bomb", then fallback to any BasePart
+		local mainPart = clone:FindFirstChild("InvPrimaryPart") 
+			or clone:FindFirstChild("Bomb") 
+			or clone:FindFirstChildWhichIsA("BasePart", true)
+
+		if mainPart then
+			clone.PrimaryPart = mainPart
+		else
+			warn("Model has no PrimaryPart and no BasePart:", clone.Name)
+			return
+		end
+	end
+
+
+	-- Parent AFTER PrimaryPart is set
+	clone.Parent = plot
+	clone.Name = itemInfo.Name
+
+	-- Position model depending on tag
+	if tagName == "PetTag" and plot:FindFirstChild("SpawnPet") then
+		clone:SetPrimaryPartCFrame(plot.SpawnPet.CFrame * offset)
+	elseif tagName == "RocketTag" and plot:FindFirstChild("SpawnRocket") then
+		clone:SetPrimaryPartCFrame(plot.SpawnRocket.CFrame * offset)
+	end
+
+	-- Anchor all BaseParts
+	for _, descendant in ipairs(clone:GetDescendants()) do
+		if descendant:IsA("BasePart") then
+			descendant.Anchored = true
+		end
+	end
+
+	-- Handle Pets
+	if tagName == "PetTag" and plot:FindFirstChild("SpawnPet") then
+		local health = Getxpfromnamepet.GetCombine(clone.Name)
+		if health then
+			clone:SetAttribute("Health", health)
+			clone:SetAttribute("MaxHealth", health)
+			healthadd.addHealthBar(clone, health, nil, 30, "Pet")
+		end
+
+		-- Rockets
+	elseif tagName == "RocketTag" and plot:FindFirstChild("SpawnRocket") then
+		local maxXP = Getxpfromnamerocket.GetCombine(clone.Name)
+		local damage = Getcomb.GetCombine(clone.Name)
+
+		if maxXP and damage then
+			clone:SetAttribute("Health", 0)            -- start XP at 0
+			clone:SetAttribute("MaxXP", maxXP)    -- required XP to level
+			clone:SetAttribute("RocketDamage", damage)
+
+			healthadd.addHealthBar(clone, maxXP, damage, 30, "Rocket")
+		end
+	else
+		warn("No valid spawn part found for", tagName, "in plot", plot.Name)
+	end
+
+	-- Tag for cleanup/finding later
+	local tag = Instance.new("BoolValue")
+	tag.Name = tagName
+	tag.Parent = clone
+	return clone
+
+end
+
+-- Clear previous spawn with tag
+function GenericSpawner.ClearTag(plot, tagName)
+	for _, child in ipairs(plot:GetChildren()) do
+		if child:FindFirstChild(tagName) then
+			child:Destroy()
+		end
+	end
+end
+
+return GenericSpawner
