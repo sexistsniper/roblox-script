@@ -1,0 +1,70 @@
+local bomb = {}
+local RocketTable = require(game.ServerStorage.RocketTable)
+local PetTable = require(game.ServerStorage.PetTable)
+local Getcombinefromname = require(game.ServerScriptService.modules.Getcombinefromname)
+local Getxpfromnamepet = require(game.ServerScriptService.modules.Getxpfromnamepet)
+local points = require(game.ServerScriptService.modules.GetPointsfromindex)
+local RocketModule = require(game.ServerStorage.RocketTable)
+
+local PointsModule = require(game.ServerScriptService.modules.GetPointsfromindex)
+
+function bomb.Bombpet(player, handtool, prompt)
+	local bomb = handtool
+	local damage = Getcombinefromname.GetCombine(handtool.Name)
+
+	print(damage)
+
+	
+
+	local xpplayer = handtool:GetAttribute("xp") or 0
+	print(xpplayer)
+	print(prompt)
+
+	local pet = prompt.Parent
+	print(pet.Name)
+
+
+	local petPoints = PointsModule.GetPoints(pet.Name)
+	print("Pet Points:", petPoints)
+
+	local xp = Getxpfromnamepet.GetCombine(pet.Name)
+	print(xp)
+
+	local pethealth = pet:GetAttribute("Health")
+	print(pethealth)
+
+	local xpvalue = xpplayer
+	local bombdmg = damage + xpvalue
+	print(bombdmg)
+	
+    local coin = player.leaderstats.Coins
+	coin.Value = coin.Value + bombdmg
+	print(coin.Value)
+	if bombdmg >= pethealth then
+		print("enough")
+		local petindex = player.PetIndex
+		petindex.Value = petindex.Value + 1
+		damage = damage - pethealth
+
+		-- award points
+		local localPoints = player.leaderstats.Points
+		localPoints.Value = localPoints.Value + petPoints
+	end
+
+	if bombdmg < pet:GetAttribute("Health") then
+		pet:SetAttribute("Health", pet:GetAttribute("Health") - bombdmg)
+		print("not dmg")
+		print("hp left")
+		print(pet:GetAttribute("Health"))
+	end
+
+	for _, Rocket in ipairs(RocketModule) do
+		local holdingtool = player.Character:FindFirstChild(Rocket.Name)
+		if holdingtool then
+			holdingtool:Destroy()
+			print("destroyed")
+		end
+	end
+end
+
+return bomb
